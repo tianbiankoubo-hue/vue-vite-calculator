@@ -458,7 +458,7 @@ const handlePercent = () => {
   align-items: center;
   background-color: #e0e0e0;
   padding: 8px 12px;
-  border-bottom: 1px solid #ccc;
+  border-bottom:none;
 }
 
 .title-left {
