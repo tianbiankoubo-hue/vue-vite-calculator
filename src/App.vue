@@ -23,9 +23,9 @@
       </button>
     </div>
     
-    <div class="display">
-      <span class="preview-value">{{ preview }}</span>
-      <span class="result-value">{{ result }}</span>
+    <div class="display" ref="displayRef">
+      <span class="preview-value" :style="{ fontSize: previewFontSize + 'px' }">{{ preview }}</span>
+      <span class="result-value" :style="{ fontSize: resultFontSize + 'px' }">{{ result }}</span>
     </div>
     
     <div class="memory-bar">
@@ -84,7 +84,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, nextTick } from 'vue'
 
 const preview = ref('')
 const result = ref('0')
@@ -94,6 +94,74 @@ const isError = ref(false)
 const waitingForSecondOperand = ref(false)
 const resultLocked = ref(false)
 const backspacePressed = ref(false)
+
+const displayRef = ref(null)
+const previewFontSize = ref(16)
+const resultFontSize = ref(40)
+const defaultPreviewFontSize = 16
+const defaultResultFontSize = 40
+
+const adjustFontSize = async () => {
+  await nextTick()
+  
+  if (!displayRef.value) return
+  
+  const displayWidth = displayRef.value.offsetWidth - 32
+  const previewElement = displayRef.value.querySelector('.preview-value')
+  const resultElement = displayRef.value.querySelector('.result-value')
+  
+  if (!previewElement || !resultElement) return
+  
+  let currentPreviewSize = previewFontSize.value
+  let currentResultSize = resultFontSize.value
+  
+  const previewText = preview.value || ' '
+  const resultText = result.value || ' '
+  
+  const previewTest = document.createElement('span')
+  previewTest.style.fontFamily = 'Segoe UI, sans-serif'
+  previewTest.style.fontWeight = 'normal'
+  previewTest.style.position = 'absolute'
+  previewTest.style.visibility = 'hidden'
+  previewTest.style.whiteSpace = 'nowrap'
+  document.body.appendChild(previewTest)
+  
+  const resultTest = document.createElement('span')
+  resultTest.style.fontFamily = 'Segoe UI, sans-serif'
+  resultTest.style.fontWeight = '300'
+  resultTest.style.position = 'absolute'
+  resultTest.style.visibility = 'hidden'
+  resultTest.style.whiteSpace = 'nowrap'
+  document.body.appendChild(resultTest)
+  
+  previewTest.textContent = previewText
+  previewTest.style.fontSize = currentPreviewSize + 'px'
+  
+  while (previewTest.offsetWidth > displayWidth && currentPreviewSize > 8) {
+    currentPreviewSize -= 1
+    previewTest.style.fontSize = currentPreviewSize + 'px'
+  }
+  
+  resultTest.textContent = resultText
+  resultTest.style.fontWeight = '300'
+  resultTest.style.fontSize = currentResultSize + 'px'
+  
+  while (resultTest.offsetWidth > displayWidth && currentResultSize > 12) {
+    currentResultSize -= 1
+    resultTest.style.fontSize = currentResultSize + 'px'
+  }
+  
+  previewFontSize.value = currentPreviewSize
+  resultFontSize.value = currentResultSize
+  
+  document.body.removeChild(previewTest)
+  document.body.removeChild(resultTest)
+}
+
+const resetFontSize = () => {
+  previewFontSize.value = defaultPreviewFontSize
+  resultFontSize.value = defaultResultFontSize
+}
 
 const normalizeNumber = (numStr) => {
   if (!numStr) return '0'
@@ -144,15 +212,23 @@ const handleNumber = (num) => {
   resultLocked.value = false
   backspacePressed.value = false
   
+  const wasZero = result.value === '0' && !waitingForSecondOperand.value
+  
   if (waitingForSecondOperand.value) {
     result.value = num
     waitingForSecondOperand.value = false
+    resetFontSize()
   } else {
     if (result.value === '0') {
       result.value = num
+      resetFontSize()
     } else {
       result.value += num
     }
+  }
+  
+  if (wasZero) {
+    adjustFontSize()
   }
 }
 
@@ -167,8 +243,11 @@ const handleDot = () => {
   if (waitingForSecondOperand.value) {
     result.value = '0.'
     waitingForSecondOperand.value = false
+    resetFontSize()
+    adjustFontSize()
   } else if (!result.value.includes('.')) {
     result.value += '.'
+    adjustFontSize()
   }
 }
 
@@ -206,6 +285,8 @@ const handleOperator = (op) => {
     preview.value = resultNormalized + getOperatorDisplay(op)
     waitingForSecondOperand.value = true
   }
+  
+  adjustFontSize()
 }
 
 const getOperatorDisplay = (op) => {
@@ -268,6 +349,8 @@ const handleEquals = () => {
       isError.value = true
     }
   }
+  
+  adjustFontSize()
 }
 
 const formatNumber = (num) => {
@@ -286,12 +369,16 @@ const handleC = () => {
   waitingForSecondOperand.value = false
   resultLocked.value = false
   backspacePressed.value = false
+  resetFontSize()
+  adjustFontSize()
 }
 
 const handleCE = () => {
   if (!isError.value) {
     result.value = '0'
     waitingForSecondOperand.value = false
+    resetFontSize()
+    adjustFontSize()
   }
 }
 
@@ -305,15 +392,24 @@ const handleBackspace = () => {
     if (!backspacePressed.value) {
       preview.value = ''
       backspacePressed.value = true
+      adjustFontSize()
     }
     return
   }
+  
+  const wasEmpty = result.value === '0' || result.value.length === 1
   
   if (result.value.length > 1) {
     result.value = result.value.slice(0, -1)
   } else {
     result.value = '0'
   }
+  
+  if (wasEmpty || result.value === '0') {
+    resetFontSize()
+  }
+  
+  adjustFontSize()
 }
 
 const handleReciprocal = () => {
@@ -345,6 +441,8 @@ const handleReciprocal = () => {
     result.value = '数值溢出'
     isError.value = true
   }
+  
+  adjustFontSize()
 }
 
 const handleSquare = () => {
@@ -369,6 +467,8 @@ const handleSquare = () => {
     result.value = '数值溢出'
     isError.value = true
   }
+  
+  adjustFontSize()
 }
 
 const handleSquareRoot = () => {
@@ -400,6 +500,8 @@ const handleSquareRoot = () => {
     result.value = '数值溢出'
     isError.value = true
   }
+  
+  adjustFontSize()
 }
 
 const handleNegate = () => {
@@ -440,6 +542,8 @@ const handlePercent = () => {
     result.value = '数值溢出'
     isError.value = true
   }
+  
+  adjustFontSize()
 }
 </script>
 
@@ -456,7 +560,7 @@ const handlePercent = () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background-color: #e0e0e0;
+  background-color: #F3F3F3;
   padding: 8px 12px;
   border-bottom:none;
 }
@@ -508,9 +612,9 @@ const handlePercent = () => {
 .menu-bar {
   display: flex;
   align-items: center;
-  background-color: #f9f9f9;
+  background-color: #F3F3F3;
   padding: 6px 8px;
-  border-bottom: 1px solid #e0e0e0;
+  border-bottom:none;
 }
 
 .menu-btn {
@@ -544,10 +648,11 @@ const handlePercent = () => {
 }
 
 .display {
-  background-color: #fff;
+  background-color: #F3F3F3;
   padding: 12px 16px;
   text-align: right;
-  min-height: 80px;
+  height: 95px;
+  width: 380px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -558,7 +663,7 @@ const handlePercent = () => {
   font-size: 16px;
   color: #666;
   font-family: 'Segoe UI', sans-serif;
-  min-height: 24px;
+
 }
 
 .result-value {
@@ -570,36 +675,36 @@ const handlePercent = () => {
 
 .memory-bar {
   display: flex;
-  border-bottom: 1px solid #e0e0e0;
+  padding: 8px;
+  gap: 6px;
 }
 
 .memory-btn {
   flex: 1;
   padding: 8px 0;
   border: none;
-  background: transparent;
+  background-color: #F3F3F3;
   font-size: 11px;
   color: #666;
   cursor: default;
-  border-right: 1px solid #e0e0e0;
   transition: background-color 0.15s;
-}
-
-.memory-btn:last-child {
-  border-right: none;
+  border-radius: 4px;
 }
 
 .memory-btn:hover {
-  background-color: rgba(0, 0, 0, 0.05);
+  background-color: #FFFFFF;
 }
 
 .buttons {
   display: flex;
   flex-direction: column;
+  padding: 8px;
+  gap: 6px;
 }
 
 .button-row {
   display: flex;
+  gap: 6px;
 }
 
 .btn {
@@ -608,55 +713,47 @@ const handlePercent = () => {
   border: none;
   font-size: 16px;
   cursor: default;
-  transition: background-color 0.15s;
-  border-right: 1px solid #e0e0e0;
-  border-bottom: 1px solid #e0e0e0;
-}
-
-.btn:last-child {
-  border-right: none;
-}
-
-.button-row:last-child .btn {
-  border-bottom: none;
+  transition: background-color 0.15s, box-shadow 0.15s;
+  border-radius: 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
 .btn-number {
-  background-color: #fff;
+  background-color: #FFFFFF;
   color: #000;
   font-weight: 500;
 }
 
 .btn-number:hover {
-  background-color: #f0f0f0;
+  background-color: #FCFCFC;
 }
 
 .btn-function {
-  background-color: #f5f5f5;
+  background-color: #FFFFFF;
   color: #333;
 }
 
 .btn-function:hover {
-  background-color: #e8e8e8;
+  background-color: #FCFCFC;
 }
 
 .btn-operator {
-  background-color: #e8e8e8;
+  background-color: #FFFFFF;
   color: #333;
   font-size: 20px;
 }
 
 .btn-operator:hover {
-  background-color: #d8d8d8;
+  background-color: #FCFCFC;
 }
 
 .btn-equals {
-  background-color: #0066cc;
+  background-color: #0067C0;
   color: #fff;
   font-size: 20px;
 }
 
 .btn-equals:hover {
-  background-color: #0055b3;
+  background-color: #1975C5;
 }
 </style>
